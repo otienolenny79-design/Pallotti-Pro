@@ -57,7 +57,7 @@ Then edit `.env`:
 
 ## 4. Database (SQLite development engine)
 
-The project uses **SQLite for local development** and supports PostgreSQL for
+The project is dual-engine: **SQLite for development**, PostgreSQL/MySQL for
 production (Manual Appendix B). The Prisma datasource provider must match
 `DB_PROVIDER`, and the switch is scripted:
 
@@ -228,8 +228,8 @@ for the alternative CLI workflow (which requires WAL mode), and the
 npm run dev          # http://localhost:3000
 ```
 
-First requests compile routes on demand (Turbopack). Log in with the accounts
-created by your local seed setup; do not store passwords in the repository:
+First requests compile routes on demand (Turbopack). Log in with the seeded
+accounts (see `pallotti-logins.csv`):
 
 | Surface | URL | Entry account |
 | --- | --- | --- |
@@ -277,7 +277,7 @@ In production, schedule them as described in `DEPLOY_VERCEL.md`.
 
 ## 9. Testing flows against demo data
 
-Useful seeded scenarios to exercise after local seed setup:
+Useful seeded scenarios to exercise (passwords in `pallotti-logins.csv`):
 
 1. **Renewal enforcement** — St. Paul's Choir Mombasa is OFFLINE (lapsed
    renewal); its publications are hidden everywhere and return automatically

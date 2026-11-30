@@ -74,7 +74,6 @@ branch and separate secrets; never point previews at production data.
 | `NODE_ENV` | `production` (Vercel sets this) |
 | `NEXT_PUBLIC_APP_URL` | `https://<project>.vercel.app` initially; change to your domain later |
 | `TIMEZONE` | `Africa/Nairobi` |
-| `DB_PROVIDER` | `postgresql` |
 | `DATABASE_URL` | the PostgreSQL connection string |
 | `AUTH_SECRET` | `openssl rand -base64 32` |
 | `INTEGRATION_MASTER_KEY` | `openssl rand -hex 32` — **generate fresh**; rotating it invalidates stored hub credentials |
@@ -88,8 +87,7 @@ described below, then remove them from that machine's environment.
 
 ## 6. Build configuration
 
-`vercel.json` switches Prisma to PostgreSQL, generates a PostgreSQL client, and
-builds the app:
+`vercel.json` sets the Vercel `buildCommand` to:
 
 ```bash
 DB_PROVIDER=postgresql node scripts/set-db-provider.mjs && npx prisma generate && npx next build
@@ -97,10 +95,8 @@ DB_PROVIDER=postgresql node scripts/set-db-provider.mjs && npx prisma generate &
 
 This selects PostgreSQL for Prisma Client generation, then runs the standard
 Next.js production build. Vercel's detected Next.js framework preset and default
-install command can remain unchanged. Set `DB_PROVIDER=postgresql` in the
-Production environment too, so runtime uses the PostgreSQL client. The build
-deliberately does not modify the database schema; deployments must not run
-`prisma db push --accept-data-loss`.
+install command can remain unchanged. The build deliberately does not modify the
+database schema; deployments must not run `prisma db push --accept-data-loss`.
 
 ## 7. Initialize the production database (once)
 
@@ -185,7 +181,7 @@ blocked with a plain UI message per Ch 27.5.
 
 ## 11. Production checklist
 
-- [ ] Production `DB_PROVIDER=postgresql` and PostgreSQL `DATABASE_URL` set; schema initialized once
+- [ ] Production PostgreSQL `DATABASE_URL` set and schema initialized once
 - [ ] Seed run once; first-login password change for the super admin
 - [ ] `AUTH_SECRET` / `INTEGRATION_MASTER_KEY` / `CRON_SECRET` generated fresh (never reuse dev values)
 - [ ] Persistent object storage and direct upload flow implemented before accepting dashboard or portal uploads

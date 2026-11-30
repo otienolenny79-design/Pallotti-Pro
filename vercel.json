@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "DB_PROVIDER=postgresql node scripts/set-db-provider.mjs && npx prisma generate && npx next build",
+  "buildCommand": "DATABASE_URL=file:./dev.db npx prisma generate && npx next build",
   "regions": ["bom1"],
   "crons": [
     { "path": "/api/cron/renewal-scan", "schedule": "0 3 * * *" },
