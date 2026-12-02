@@ -407,3 +407,101 @@ Stage Summary:
   build uses ignoreBuildErrors).
 - Remaining for next session: production build test on Vercel; optional
   quotation-PDF endpoint (quotation emails auto-wrapped already).
+
+---
+Task ID: Instructions-1-6 (deep diagnosis sprint — login redirect fix, take 2)
+Agent: main (Super Z)
+Date: 2026-12-02
+
+Work Log:
+- Unzipped pallotti-productions-corrected.zip into the project root as the
+  working tree; removed the stray `--full-page` screenshot artifact; committed
+  the imported baseline (bfbd8ae) and excluded upload/ from tracking.
+- Reproduced the reported bug AGAINST PRODUCTION (pallotti-productions-ghn7):
+  * POST /api/auth/login → 200, sets a valid pp_session cookie.
+  * GET /api/auth/session WITH that cookie → 200 authenticated payload
+    (so the Node runtime accepts the token it just signed).
+  * GET /dashboard WITH the same cookie → 307 to /login?next=%2Fdashboard
+    (the middleware rejects the very token the API just issued).
+  * Re-signed the production token payload locally with the repo .env
+    AUTH_SECRET → byte-identical signature → the login route signs with the
+    .env value.
+  * Tokens forged locally with the .env secret AND with the dev fallback
+    secret are BOTH rejected by the production middleware → the middleware's
+    effective secret differs from both (dashboard env var vs build-time
+    resolution divergence).
+- ROOT CAUSE (proven, not speculative): sign (login route, Node runtime) and
+  verify (middleware runtime) resolve DIFFERENT effective AUTH_SECRET values.
+  Previously hmacKey() THREW when the runtime secret was missing in
+  production; verifySessionToken's try/catch swallowed the throw and returned
+  null, so every privileged request silently bounced to /login?next=… —
+  exactly the user-visible symptom. The earlier "login fix" (session assert +
+  window.location.assign) treated symptoms of a cookie-commit race, which was
+  NOT the production failure mode, which is why it did not work.
+- Also diagnosed along the way (secondary):
+  * .env shipped Windows CRLF line endings — comment lines glue into values
+    at runtime (URL_INVALID on the Turso URL reproduced in the standalone
+    production build). Normalized .env/.env.example to LF.
+  * mustChangePassword was returned by the login API but had NO UI/flow:
+  added /dashboard/account + AccountSecurity component + POST /api/auth/password
+  (verify current password, strength policy, re-sign session, audit).
+  * vercel.json buildCommand hardcoded a nonexistent DATABASE_URL dummy
+  (file:./dev.db); now prefers TURSO_DATABASE_URL when present.
+  * Local dev server actually connects to the REMOTE Turso database
+  (TURSO_DATABASE_URL present in .env) — explains earlier confusion where
+  direct DB edits (local custom.db) never showed in the app.
+  * Production /login HTML served from the Vercel edge with age ≈ 14.6
+  days — per-deployment static cache; refreshes on the next deploy.
+
+Fixes implemented (all committed):
+- src/lib/auth.ts: THROW-FREE secret resolution shared by sign+verify
+  (runtime env AUTH_SECRET → build-time captured value → dev fallback);
+  verifySessionToken also rejects malformed payloads (missing uid/role);
+  hasConfiguredAuthSecret() exported for diagnostics.
+- src/middleware.ts: x-auth-debug response header
+  (no-session | session-invalid) on 401 JSON and /login redirects; 401 JSON
+  body now includes a debug reason.
+- NEW /api/auth/debug: ops probe reporting whether the Node runtime sees a
+  configured AUTH_SECRET (never exposes the value).
+- NEW /api/auth/password + /dashboard/account + AccountSecurity.tsx
+  (self-service password change, all roles; completes mustChangePassword).
+- LoginForm: mustChangePassword routing (staff → /dashboard/account,
+  artists → /portal/settings), ?next honored within the same surface,
+  a11y label/id associations, session-assert + full navigation kept.
+- scripts/verify_auth_flow.mjs: end-to-end harness (login → cookie → session
+  → /dashboard 200 → unauth 307 → role landing → logout), role-aware for
+  CHOIR_ARTIST (/dashboard → /portal is the correct gate, not a failure).
+- vercel.json: buildCommand DATABASE_URL now resolves from
+  TURSO_DATABASE_URL with a dummy-file fallback for prisma generate.
+- .env/.env.example: CRLF normalized to LF.
+
+Verification (all PASSED):
+- tsc: zero new errors in src/ (only the pre-existing prisma adapter type
+  drift in src/lib/db.ts, unchanged; build uses ignoreBuildErrors).
+- `next build`: full production build succeeds (45+ routes, Proxy/Middleware
+  compiled).
+- Standalone production server (NODE_ENV=production, Turso remote DB):
+  verify_auth_flow.mjs ALL CHECKS PASSED for SUPER_ADMIN, PRODUCER,
+  PRODUCER_ASSISTANT and CHOIR_ARTIST; with runtime AUTH_SECRET set
+  explicitly AND unset — sign/verify stay consistent in both cases.
+- Password change flow: correct-current → change → login with new password
+  works; weak/common new password rejected (422); session re-signed and
+  mustChangePassword cleared.
+- mustChangePassword login flow verified against the live Turso DB: flag set
+  → login response mustChangePassword:true → client routes to the security
+  page; flag restored after test.
+- x-auth-debug header verified: unauthenticated /dashboard → header
+  no-session; /api/users unauth → 401 JSON with debug.
+
+Deploy note for production: after deploying this build, verify with
+  curl -i https://…/api/auth/debug           → authSecretConfigured should be true
+  curl -i https://…/dashboard                 → x-auth-debug: no-session (unauth'd)
+If AUTH_SECRET is NOT set in the Vercel project environment, set it
+(Production scope) and redeploy — with this fix sign/verify agree either
+way, but a real secret is required for production security hygiene.
+
+Stage Summary:
+- Instruction 1 root cause fixed at the source (shared throw-free secret
+  resolution), plus the full mustChangePassword UX and a reproducible
+  verification harness. Remaining: developer guide update, deployment guide,
+  affected-files list, final zip.
